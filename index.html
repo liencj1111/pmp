@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>專案生產器 (Project Generator)</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Markdown & Mermaid Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'Microsoft JhengHei', 'sans-serif'], mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'] },
+                    colors: { primary: '#4f46e5', secondary: '#059669', dark: '#0f172a', light: '#f9fafb' }
+                }
+            }
+        }
+        mermaid.initialize({ 
+            startOnLoad: false, 
+            theme: 'default', 
+            securityLevel: 'loose',
+            fontFamily: 'arial, sans-serif',
+            flowchart: { htmlLabels: false },
+            themeVariables: {
+                taskTextLightColor: '#000000',
+                taskTextDarkColor: '#000000',
+                taskTextOutsideColor: '#000000',
+                taskTextClickableColor: '#000000'
+            }
+        });
+    </script>
+    <style>
+        body { background-color: #f9fafb; color: #1e293b; overflow: hidden; height: 100vh; }
+        .hide { display: none !important; }
+        .scrollable { overflow-y: auto; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Markdown Preview Styles */
+        .markdown-body { font-size: 15px; line-height: 1.7; color: #334155; }
+        .markdown-body h1, .markdown-body h2, .markdown-body h3 { color: #0f172a; margin-top: 1.5em; margin-bottom: 0.5em; font-weight: 600; }
+        .markdown-body h1 { font-size: 1.8em; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.3em; page-break-before: always; }
+        .markdown-body h1:first-child { page-break-before: avoid; }
+        .markdown-body h2 { font-size: 1.5em; }
+        .markdown-body h3 { font-size: 1.25em; }
+        .markdown-body p { margin-bottom: 1em; }
+        .markdown-body ul { list-style-type: disc; padding-left: 2em; margin-bottom: 1em; }
+        .markdown-body ol { list-style-type: decimal; padding-left: 2em; margin-bottom: 1em; }
+        .markdown-body li { margin-bottom: 0.25em; }
+        .markdown-body table { width: 100%; border-collapse: collapse; margin-bottom: 1em; page-break-inside: avoid; }
+        .markdown-body th, .markdown-body td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; }
+        .markdown-body th { background-color: #f1f5f9; font-weight: 600; }
+        .markdown-body pre { background-color: #1e293b; color: #f8fafc; padding: 16px; border-radius: 8px; overflow-x: auto; margin-bottom: 1em; }
+        .markdown-body code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.9em; background-color: #f1f5f9; padding: 2px 4px; border-radius: 4px; color: #ef4444; }
+        .markdown-body pre code { background-color: transparent; padding: 0; color: inherit; }
+        .markdown-body blockquote { border-left: 4px solid #cbd5e1; padding-left: 1em; color: #64748b; margin-left: 0; margin-bottom: 1em; }
+        
+        /* Mermaid Charts Formatting & Responsive A4 Scaling */
+        .mermaid-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            max-width: 100%;
+            margin: 1.5rem 0;
+            overflow: hidden;
+            page-break-inside: avoid;
+        }
+        .mermaid-container svg {
+            max-width: 100% !important;
+            height: auto !important;
+            display: block;
+            margin: 0 auto;
+        }
+
+        /* 可點擊圖表的游標與特效 */
+        .clickable-svg { 
+            cursor: zoom-in; 
+            transition: transform 0.2s; 
+            border-radius: 8px; 
+        }
+        .clickable-svg:hover { 
+            transform: scale(1.02); 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08); 
+            background-color: white; 
+        }
+
+        .mermaid-error { color: #ef4444; background: #fee2e2; padding: 10px; border-radius: 4px; font-size: 0.9em; font-family: monospace; }
+        
+        /* 15. 專案日程表 (Gantt) 文字強制置內與全黑設定 */
+        .mermaid-container svg .taskText {
+            fill: #000000 !important;
+            font-weight: 600 !important;
+        }
+        .mermaid-container svg .taskTextOutsideRight {
+            fill: #000000 !important;
+            font-weight: 600 !important;
+            /* 讓原本被迫排在右側外部的文字，改為靠右對齊，並往左推移進入長條內 */
+            text-anchor: end !important;
+            transform: translateX(-10px);
+        }
+        .mermaid-container svg .taskTextOutsideLeft {
+            fill: #000000 !important;
+            font-weight: 600 !important;
+            /* 若有被擠到左側外部的例外，往右推移進入長條內 */
+            text-anchor: start !important;
+            transform: translateX(10px);
+        }
+        
+        /* UI Enhancements */
+        .glass-header { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); border-bottom: 1px solid #e2e8f0; }
+        .nav-item.active { background-color: #e0e7ff; color: #4338ca; border-right: 3px solid #4338ca; font-weight: 600; }
+        
+        /* Toast */
+        #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; }
+        .toast { padding: 12px 20px; border-radius: 8px; color: white; font-weight: 500; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); animation: slideIn 0.3s ease-out forwards; }
+        .toast.success { background-color: #10b981; }
+        .toast.error { background-color: #ef4444; }
+        .toast.info { background-color: #3b82f6; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+        
+        /* Editor Layout */
+        .workspace-layout { display: flex; height: calc(100vh - 64px); }
+        .sidebar { width: 280px; flex-shrink: 0; border-right: 1px solid #e2e8f0; background: #ffffff; display: flex; flex-direction: column; }
+        .editor-container { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #ffffff; }
+        .split-view { display: flex; flex: 1; min-height: 0; }
+        .pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .pane:first-child { border-right: 1px solid #e2e8f0; }
+        textarea.raw-editor { flex: 1; width: 100%; resize: none; outline: none; padding: 20px; font-family: monospace; font-size: 14px; background: #f8fafc; border: none; color: #334155; }
+
+        /* Print / Word Print Adjustments */
+        #export-container {
+            position: absolute;
+            top: -9999px;
+            left: -9999px;
+            width: 800px;
+            padding: 30px;
+            box-sizing: border-box;
+            background: white;
+            z-index: -9999;
+        }
+        #export-container h1 {
+            page-break-before: always;
+        }
+        #export-container h1:first-child {
+            page-break-before: avoid;
+        }
+        #export-container .mermaid-container {
+            width: 100%;
+            margin: 2rem 0;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Toast Notifications Container -->
+    <div id="toast-container"></div>
+
+    <!-- Auth Modal (會員登入/註冊) -->
+    <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm hide">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden relative mx-4">
+            <button id="btn-close-auth" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            
+            <div class="p-8">
+                <h2 class="text-2xl font-bold text-dark text-center mb-6" id="auth-modal-title">會員登入</h2>
+                
+                <!-- Tabs -->
+                <div class="flex border-b border-slate-200 mb-6">
+                    <button class="auth-tab w-1/2 py-3 text-sm font-medium border-b-2 text-primary border-primary transition-colors" data-mode="login">登入</button>
+                    <button class="auth-tab w-1/2 py-3 text-sm font-medium border-b-2 text-slate-500 border-transparent hover:text-slate-700 transition-colors" data-mode="register">註冊</button>
+                </div>
+
+                <!-- Form -->
+                <form id="auth-form" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">電子郵件</label>
+                        <input type="email" id="auth-email" required class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">密碼</label>
+                        <input type="password" id="auth-password" required minlength="6" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all">
+                    </div>
+                    <div id="auth-confirm-container" class="hide">
+                        <label class="block text-sm font-medium text-slate-700 mb-1">確認密碼</label>
+                        <input type="password" id="auth-confirm" minlength="6" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all">
+                    </div>
+                    
+                    <button type="submit" id="btn-auth-submit" class="w-full py-2.5 bg-primary text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors mt-2 shadow-sm">登入</button>
+                </form>
+
+                <div class="mt-6 flex items-center">
+                    <div class="flex-grow border-t border-slate-200"></div>
+                    <span class="mx-4 text-sm text-slate-400">或</span>
+                    <div class="flex-grow border-t border-slate-200"></div>
+                </div>
+
+                <div class="mt-6 space-y-3">
+                    <button id="btn-auth-google" type="button" class="w-full flex items-center justify-center px-4 py-2.5 border border-slate-300 text-sm font-medium rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition-all shadow-sm">
+                        <i class="fa-brands fa-google text-red-500 mr-2"></i> 使用 Google 帳號登入
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation Bar -->
+    <header class="glass-header h-16 flex items-center justify-between px-6 fixed w-full top-0 z-40">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded bg-primary text-white flex items-center justify-center font-bold text-lg"><i class="fa-solid fa-cube"></i></div>
+            <h1 class="text-xl font-bold text-dark tracking-tight">專案生產器 <span class="text-xs font-normal text-slate-500 bg-slate-100 px-2 py-1 rounded ml-2">PRD Gen AI</span></h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <div class="relative">
+                <i class="fa-solid fa-key absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input type="password" id="api-key-input" placeholder="輸入 Gemini API Key" class="w-48 pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-md shadow-sm text-sm focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all" title="您的 API Key 將僅儲存於本地瀏覽器">
+            </div>
+            <div id="user-profile" class="hide flex items-center gap-3">
+                <span id="user-name" class="text-sm font-medium text-slate-600"></span>
+                <img id="user-avatar" src="" alt="Avatar" class="w-8 h-8 rounded-full border border-slate-200">
+                <button id="btn-logout" class="text-sm text-slate-500 hover:text-red-500 transition-colors"><i class="fa-solid fa-sign-out-alt"></i></button>
+            </div>
+            <button id="btn-login-header" class="px-4 py-2 bg-white border border-slate-300 rounded-md shadow-sm text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors hide">
+                <i class="fa-brands fa-google text-red-500 mr-2"></i>登入
+            </button>
+        </div>
+    </header>
+
+    <main class="pt-16 h-full w-full relative">
+        
+        <!-- View 1: Login / Intro -->
+        <div id="view-login" class="h-full flex flex-col items-center justify-center p-6 bg-slate-50 hide">
+            <div class="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center border border-slate-100">
+                <div class="w-16 h-16 bg-indigo-100 text-primary rounded-2xl flex items-center justify-center mx-auto mb-6 text-3xl">
+                    <i class="fa-solid fa-rocket"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-dark mb-2">專案經理的神兵利器</h2>
+                <p class="text-slate-500 mb-8">透過 Gemini AI 驅動，一鍵產出 23 項標準 PMBOK、商業畫布與敏捷專案管理文件。完美解決冷啟動難題。</p>
+                <div class="space-y-3">
+                    <button id="btn-login-main" class="w-full flex items-center justify-center px-4 py-3 border border-transparent text-base font-medium rounded-lg text-white bg-primary hover:bg-indigo-700 shadow-sm transition-all">
+                        <i class="fa-solid fa-user mr-2"></i> 會員登入 / 註冊
+                    </button>
+                    <button id="btn-login-guest" class="w-full flex items-center justify-center px-4 py-3 border border-slate-300 text-base font-medium rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition-all">
+                        訪客體驗 (無雲端儲存)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 2: Dashboard (Project List) -->
+        <div id="view-dashboard" class="h-full p-8 scrollable bg-slate-50 hide">
+            <div class="max-w-6xl mx-auto">
+                <div class="flex justify-between items-end mb-8">
+                    <div>
+                        <h2 class="text-3xl font-bold text-dark mb-2">我的專案</h2>
+                        <p class="text-slate-500">管理並編輯您的 AI 生成專案文件</p>
+                    </div>
+                    <button id="btn-new-project" class="px-5 py-2.5 bg-primary text-white font-medium rounded-lg shadow-sm hover:bg-indigo-700 transition-colors flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 新建專案
+                    </button>
+                </div>
+                
+                <div id="project-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Project Cards Will Be Injected Here -->
+                </div>
+                
+                <div id="empty-state" class="hide text-center py-20 bg-white rounded-xl border border-dashed border-slate-300 mt-6">
+                    <div class="text-slate-400 text-5xl mb-4"><i class="fa-regular fa-folder-open"></i></div>
+                    <h3 class="text-lg font-medium text-slate-700 mb-2">目前沒有任何專案</h3>
+                    <p class="text-slate-500 mb-6">點擊上方按鈕，讓 AI 協助您開啟第一個專案規劃。</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- View 3: Wizard (Create Project Form) -->
+        <div id="view-wizard" class="h-full p-8 scrollable bg-slate-50 hide">
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
+                <div class="flex items-center gap-4 mb-8 border-b border-slate-100 pb-6">
+                    <button id="btn-back-to-dash" class="text-slate-400 hover:text-slate-700 transition-colors"><i class="fa-solid fa-arrow-left text-xl"></i></button>
+                    <h2 class="text-2xl font-bold text-dark">設定專案背景參數</h2>
+                </div>
+                
+                <form id="wizard-form" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">專案名稱 <span class="text-red-500">*</span></label>
+                            <input type="text" id="wiz-name" required placeholder="例如：智慧物流SaaS平台" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all">
+                        </div>
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">專案類型 <span class="text-red-500">*</span></label>
+                            <select id="wiz-type" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none bg-white">
+                                <option value="SaaS 雲端服務">SaaS 雲端服務</option>
+                                <option value="行動 App 開發">行動 App 開發</option>
+                                <option value="AI 應用整合">AI 應用整合</option>
+                                <option value="傳統企業系統 (ERP/CRM)">傳統企業系統 (ERP/CRM)</option>
+                                <option value="軟硬體整合專案">軟硬體整合專案</option>
+                                <option value="行銷活動與展場">行銷活動與展場</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-sm font-medium text-slate-700">核心目標與商業價值 <span class="text-red-500">*</span></label>
+                        <textarea id="wiz-goal" required rows="3" placeholder="例如：提升調度效率15%，減少人工排單錯誤，預計帶來每年500萬的成本節省。" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all resize-none"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">預估時程區間</label>
+                            <input type="text" id="wiz-timeline" placeholder="例如：6個月 (2024/01 - 2024/06)" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none">
+                        </div>
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">預算範圍 (選填)</label>
+                            <div class="flex gap-2">
+                                <select id="wiz-budget-currency" class="w-1/3 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none bg-white">
+                                    <option value="NTD">台幣 (NTD)</option>
+                                    <option value="USD">美金 (USD)</option>
+                                </select>
+                                <input type="number" id="wiz-budget" placeholder="例如：2000000" class="w-2/3 px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-sm font-medium text-slate-700">主要利害關係人 (Stakeholders)</label>
+                        <input type="text" id="wiz-stakeholders" placeholder="例如：物流部總監、財務長、研發團隊" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none">
+                    </div>
+                    
+                    <!-- 新增商業模型畫布(BMC)相關欄位 -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2 pb-2">
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">目標客群 (TA) <span class="text-slate-400 text-xs font-normal">BMC</span></label>
+                            <input type="text" id="wiz-bmc-ta" placeholder="例如：中小企業、電商賣家" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm">
+                        </div>
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">收益模式 <span class="text-slate-400 text-xs font-normal">BMC</span></label>
+                            <input type="text" id="wiz-bmc-revenue" placeholder="例如：月費訂閱制、手續費抽成" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm">
+                        </div>
+                        <div class="space-y-2">
+                            <label class="block text-sm font-medium text-slate-700">主要通路 <span class="text-slate-400 text-xs font-normal">BMC</span></label>
+                            <input type="text" id="wiz-bmc-channels" placeholder="例如：FB廣告、SEO、代理商" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary outline-none text-sm">
+                        </div>
+                    </div>
+                    
+                    <div class="bg-indigo-50 border border-indigo-100 rounded-lg p-4 flex gap-4">
+                        <div class="text-indigo-500 mt-1"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                        <div>
+                            <h4 class="text-sm font-bold text-indigo-900 mb-1">AI 生成模式：完整 23 項專案文件</h4>
+                            <p class="text-xs text-indigo-700 leading-relaxed">
+                                系統將採用「分段式 Prompt 引擎」，分 3 個階段為您生成 23 份完整文件（包含 SWOT、商業畫布、WBS、RACI、甘特圖等）。預計耗時約 30-45 秒，請耐心等候。
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100 flex justify-end">
+                        <button type="submit" class="px-6 py-3 bg-dark text-white font-medium rounded-lg shadow-md hover:bg-slate-800 transition-colors flex items-center gap-2">
+                            <i class="fa-solid fa-robot"></i> 開始 AI 生成
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- View 4: Loading / Generating -->
+        <div id="view-loading" class="h-full flex flex-col items-center justify-center p-6 bg-slate-50 hide">
+            <div class="max-w-md w-full bg-white rounded-2xl shadow-xl p-10 text-center border border-slate-100">
+                <div class="relative w-24 h-24 mx-auto mb-6">
+                    <svg class="animate-spin w-full h-full text-indigo-200" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="#4f46e5"></path>
+                    </svg>
+                    <div class="absolute inset-0 flex items-center justify-center text-primary text-2xl">
+                        <i class="fa-solid fa-brain"></i>
+                    </div>
+                </div>
+                <h2 class="text-xl font-bold text-dark mb-2">Gemini AI 引擎啟動中...</h2>
+                <p id="loading-status" class="text-slate-500 mb-6 font-medium">正在分析專案參數</p>
+                
+                <div class="w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
+                    <div id="loading-progress-bar" class="bg-primary h-2.5 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+                </div>
+                <div class="text-xs text-slate-400 text-right"><span id="loading-percent">0</span>%</div>
+                
+                <div class="mt-6 text-left bg-slate-50 p-4 rounded-lg border border-slate-100 h-32 overflow-y-auto font-mono text-xs text-slate-500" id="loading-logs">
+                    <!-- Logs injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- View 5: Editor Workspace -->
+        <div id="view-editor" class="workspace-layout hide">
+            <!-- Sidebar Navigation -->
+            <aside class="sidebar scrollable py-4">
+                <div class="px-6 mb-4">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">專案結構 (23項大綱)</h3>
+                </div>
+                <nav id="editor-nav" class="flex-1 flex flex-col px-3 gap-1">
+                    <!-- Nav items generated via JS -->
+                </nav>
+            </aside>
+
+            <!-- Main Editor Area -->
+            <main class="editor-container">
+                <!-- Editor Toolbar -->
+                <div class="h-14 border-b border-slate-200 bg-white flex items-center justify-between px-4 shrink-0">
+                    <div class="flex items-center gap-3">
+                        <span id="editor-project-title" class="font-bold text-dark truncate max-w-xs"></span>
+                        <span id="save-status" class="text-xs text-slate-400 flex items-center gap-1"><i class="fa-solid fa-cloud-check"></i> 已儲存</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-save" class="px-4 py-1.5 bg-secondary text-white text-sm font-medium rounded shadow-sm hover:bg-emerald-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-floppy-disk"></i> 儲存專案
+                        </button>
+                        <div class="w-px h-6 bg-slate-300 mx-1"></div>
+                        <button id="btn-export-md" class="px-3 py-1.5 text-slate-600 hover:text-dark hover:bg-slate-100 rounded text-sm font-medium transition-colors" title="下載 Markdown">
+                            <i class="fa-brands fa-markdown text-lg"></i>
+                        </button>
+                        <button id="btn-export-word" class="px-3 py-1.5 text-slate-600 hover:text-dark hover:bg-slate-100 rounded text-sm font-medium transition-colors" title="匯出 Word">
+                            <i class="fa-solid fa-file-word text-blue-600 text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Split View Content -->
+                <div class="split-view">
+                    <!-- Left: Markdown Raw Editor -->
+                    <div class="pane bg-slate-50 relative">
+                        <div class="bg-slate-200 text-slate-600 text-xs font-bold py-1 px-3 uppercase flex justify-between items-center shrink-0">
+                            <span>Markdown 編輯區</span>
+                            <div class="flex gap-3">
+                                <button id="btn-ai-rewrite" class="text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition-colors font-medium" title="選取文字進行AI潤飾，或潤飾全文"><i class="fa-solid fa-wand-magic-sparkles"></i> 潤飾</button>
+                                <button id="btn-ai-expand" class="text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition-colors font-medium" title="選取文字進行AI擴寫，或擴寫全文"><i class="fa-solid fa-plus"></i> 擴寫</button>
+                                <button id="btn-ai-review" class="text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition-colors font-medium" title="讓AI以PMP角度審查此章節"><i class="fa-solid fa-user-tie"></i> 審查</button>
+                            </div>
+                        </div>
+                        <textarea id="md-editor" class="raw-editor" spellcheck="false" placeholder="載入內容中..."></textarea>
+                        <!-- AI Loading Overlay -->
+                        <div id="editor-ai-loading" class="hide absolute inset-0 bg-white/70 backdrop-blur-[2px] flex flex-col items-center justify-center z-10">
+                            <i class="fa-solid fa-wand-magic-sparkles fa-bounce text-4xl text-indigo-500 mb-4 drop-shadow-md"></i>
+                            <span class="text-sm font-bold text-indigo-900 bg-white px-5 py-2 rounded-full shadow-md border border-indigo-100 tracking-wide">AI 思考中，請稍候...</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Right: Live Preview -->
+                    <div class="pane bg-white scrollable relative" id="preview-container-wrapper">
+                        <div class="bg-slate-100 text-slate-600 text-xs font-bold py-1 px-3 uppercase border-b border-slate-200 flex justify-between items-center shrink-0 sticky top-0 z-10">
+                            <span>即時預覽 (支援 Mermaid 圖表)</span>
+                            <i class="fa-solid fa-eye"></i>
+                        </div>
+                        <div id="md-preview" class="markdown-body p-8">
+                            <!-- Rendered HTML goes here -->
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+        
+        <!-- Hidden container for complete export -->
+        <div id="export-container" class="markdown-body hide"></div>
+
+    </main>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, collection, query, getDocs, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        // --- System Constants & 23 Sections Definition ---
+        
+        // Define the 23 sections and their chunk grouping
+        const SECTION_SCHEMA = [
+            { id: 'sec01_origin', title: '01 專案緣起', chunk: 1, icon: 'fa-lightbulb' },
+            { id: 'sec02_team', title: '02 專案團隊成員', chunk: 1, icon: 'fa-users' },
+            { id: 'sec03_org', title: '03 背景及組織選定', chunk: 1, icon: 'fa-sitemap' },
+            { id: 'sec04_swot', title: '04 SWOT 交叉分析', chunk: 1, icon: 'fa-chess-board' },
+            { id: 'sec05_bmc', title: '05 商業模型畫布(BMC)', chunk: 1, icon: 'fa-table' },
+            { id: 'sec06_charter', title: '06 專案章程', chunk: 1, icon: 'fa-file-signature' },
+            { id: 'sec07_stakeholders', title: '07 利害關係人', chunk: 1, icon: 'fa-handshake' },
+            { id: 'sec08_mandalart', title: '08 曼陀九宮格5W3H', chunk: 1, icon: 'fa-border-all' },
+            { id: 'sec09_commercial', title: '09 商業方案與評選', chunk: 1, icon: 'fa-scale-balanced' },
+            
+            { id: 'sec10_wbs', title: '10 工作分解結構(WBS)', chunk: 2, icon: 'fa-network-wired', reqMermaid: true },
+            { id: 'sec11_work_package', title: '11 工作包說明書', chunk: 2, icon: 'fa-box-open' },
+            { id: 'sec12_scope', title: '12 專案範疇說明書', chunk: 2, icon: 'fa-crosshairs' },
+            { id: 'sec13_plan', title: '13 工作計劃書', chunk: 2, icon: 'fa-clipboard-list' },
+            { id: 'sec14_resources', title: '14 人機材資源配置', chunk: 2, icon: 'fa-cubes' },
+            { id: 'sec15_schedule', title: '15 專案日程表', chunk: 2, icon: 'fa-calendar-days', reqMermaid: true },
+            { id: 'sec16_raci', title: '16 RACI當責矩陣', chunk: 2, icon: 'fa-table-cells', reqMermaid: true },
+            
+            { id: 'sec17_ishikawa', title: '17 特性要因圖(魚骨)', chunk: 3, icon: 'fa-fish-fins', reqMermaid: true },
+            { id: 'sec18_cpm', title: '18 關鍵路徑法(CPM)', chunk: 3, icon: 'fa-route', reqMermaid: true },
+            { id: 'sec19_demo', title: '19 程式實測Demo計畫', chunk: 3, icon: 'fa-laptop-code' },
+            { id: 'sec20_roi', title: '20 投資效益評估', chunk: 3, icon: 'fa-chart-line' },
+            { id: 'sec21_risk', title: '21 風險管理', chunk: 3, icon: 'fa-triangle-exclamation' },
+            { id: 'sec22_agile', title: '22 敏捷專案管理', chunk: 3, icon: 'fa-rotate' },
+            { id: 'sec23_lessons', title: '23 經驗教訓', chunk: 3, icon: 'fa-book-open' },
+        ];
+
+        // --- App State ---
+        let app, db, auth;
+        let currentUser = null;
+        let isGuest = false;
+        let currentProject = null; 
+        let activeSectionId = null;
+        let isDirty = false;
+        let appId = typeof __app_id !== 'undefined' ? __app_id : 'project-generator';
+        
+        // Timeout handling for dirty checking
+        let typingTimer;
+        const doneTypingInterval = 1000;
+
+        // --- DOM Elements ---
+        const views = {
+            login: document.getElementById('view-login'),
+            dashboard: document.getElementById('view-dashboard'),
+            wizard: document.getElementById('view-wizard'),
+            loading: document.getElementById('view-loading'),
+            editor: document.getElementById('view-editor')
+        };
+        
+        // Helper to switch views
+        const showView = (viewName) => {
+            Object.values(views).forEach(v => v.classList.add('hide'));
+            views[viewName].classList.remove('hide');
+        };
+
+        // UI Helpers
+        const showToast = (message, type = 'info') => {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            const icon = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-circle-exclamation' : 'fa-info-circle';
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.animation = 'fadeOut 0.3s ease-out forwards';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        };
+
+        const logStatus = (msg) => {
+            document.getElementById('loading-status').innerText = msg;
+            const logs = document.getElementById('loading-logs');
+            const time = new Date().toLocaleTimeString();
+            logs.innerHTML += `<div>[${time}] ${msg}</div>`;
+            logs.scrollTop = logs.scrollHeight;
+        };
+        
+        const updateProgress = (percent) => {
+            document.getElementById('loading-progress-bar').style.width = `${percent}%`;
+            document.getElementById('loading-percent').innerText = percent;
+        };
+
+        // --- Firebase Initialization ---
+        const initFirebase = async () => {
+            try {
+                const firebaseConfig = {
+                    apiKey: "AIzaSyBHBj5oSa60sp81uaLwtyNnmYBNBU5NO08",
+                    authDomain: "pmpm-685a0.firebaseapp.com",
+                    projectId: "pmpm-685a0",
+                    storageBucket: "pmpm-685a0.firebasestorage.app",
+                    messagingSenderId: "74082035475",
+                    appId: "1:74082035475:web:ec2410b68671a0728edce6"
+                };
+                
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Auth Listener to update UI
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        isGuest = user.isAnonymous;
+                        
+                        document.getElementById('user-profile').classList.remove('hide');
+                        document.getElementById('btn-login-header').classList.add('hide');
+                        
+                        const nameDisplay = document.getElementById('user-name');
+                        const avatarDisplay = document.getElementById('user-avatar');
+                        
+                        if (isGuest) {
+                            nameDisplay.innerText = "訪客";
+                            avatarDisplay.src = "https://ui-avatars.com/api/?name=Guest&background=e2e8f0&color=64748b";
+                        } else {
+                            nameDisplay.innerText = user.displayName || "PM 專家";
+                            avatarDisplay.src = user.photoURL || `https://ui-avatars.com/api/?name=${user.displayName || 'PM'}&background=4f46e5&color=fff`;
+                        }
+                        
+                        if (views.login.classList.contains('hide') === false || views.dashboard.classList.contains('hide') === false) {
+                            loadProjects();
+                        }
+                    } else {
+                        currentUser = null;
+                        document.getElementById('user-profile').classList.add('hide');
+                        document.getElementById('btn-login-header').classList.remove('hide');
+                        showView('login');
+                    }
+                });
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    try {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } catch (tokenError) {
+                        console.warn("自動登入失敗 (Token 專案不匹配)，返回登入畫面。", tokenError);
+                        showView('login');
+                    }
+                } else {
+                    showView('login');
+                }
+            } catch (e) {
+                console.error("Firebase init error:", e);
+                showToast("系統初始化失敗", "error");
+            }
+        };
+
+        // --- Event Listeners for Login ---
+        document.getElementById('btn-login-guest').addEventListener('click', async () => {
+            if(!auth) return;
+            try {
+                await signInAnonymously(auth);
+                showToast("已進入訪客模式", "info");
+            } catch (e) {
+                showToast("訪客登入失敗", "error");
+            }
+        });
+
+        const handleGoogleLogin = async () => {
+            if(!auth) return;
+            try {
+                const provider = new GoogleAuthProvider();
+                await signInWithPopup(auth, provider);
+                showToast("登入成功", "success");
+                if (typeof closeAuthModal === 'function') closeAuthModal();
+            } catch (error) {
+                console.warn("Popup blocked, falling back to anonymous", error);
+                await signInAnonymously(auth);
+                showToast("已使用訪客模式登入", "info");
+                if (typeof closeAuthModal === 'function') closeAuthModal();
+            }
+        };
+
+        // --- Auth Modal Logic ---
+        const authModal = document.getElementById('auth-modal');
+        const btnCloseAuth = document.getElementById('btn-close-auth');
+        const authTabs = document.querySelectorAll('.auth-tab');
+        const authForm = document.getElementById('auth-form');
+        const authConfirmContainer = document.getElementById('auth-confirm-container');
+        const authTitle = document.getElementById('auth-modal-title');
+        const btnAuthSubmit = document.getElementById('btn-auth-submit');
+        
+        let currentAuthMode = 'login';
+
+        const openAuthModal = (mode = 'login') => {
+            authModal.classList.remove('hide');
+            setAuthMode(mode);
+        };
+
+        function closeAuthModal() {
+            authModal.classList.add('hide');
+            authForm.reset();
+        }
+
+        const setAuthMode = (mode) => {
+            currentAuthMode = mode;
+            authTabs.forEach(tab => {
+                if (tab.dataset.mode === mode) {
+                    tab.classList.add('text-primary', 'border-primary');
+                    tab.classList.remove('text-slate-500', 'border-transparent');
+                } else {
+                    tab.classList.remove('text-primary', 'border-primary');
+                    tab.classList.add('text-slate-500', 'border-transparent');
+                }
+            });
+            
+            if (mode === 'login') {
+                authTitle.innerText = '會員登入';
+                btnAuthSubmit.innerText = '登入';
+                authConfirmContainer.classList.add('hide');
+                document.getElementById('auth-confirm').required = false;
+            } else {
+                authTitle.innerText = '會員註冊';
+                btnAuthSubmit.innerText = '註冊';
+                authConfirmContainer.classList.remove('hide');
+                document.getElementById('auth-confirm').required = true;
+            }
+        };
+
+        authTabs.forEach(tab => {
+            tab.addEventListener('click', () => setAuthMode(tab.dataset.mode));
+        });
+
+        btnCloseAuth.addEventListener('click', closeAuthModal);
+        
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            
+            btnAuthSubmit.disabled = true;
+            btnAuthSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 處理中...';
+
+            try {
+                if (currentAuthMode === 'register') {
+                    const confirmPassword = document.getElementById('auth-confirm').value;
+                    if (password !== confirmPassword) {
+                        showToast('兩次輸入的密碼不一致', 'error');
+                        btnAuthSubmit.disabled = false;
+                        btnAuthSubmit.innerText = '註冊';
+                        return;
+                    }
+                    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                    const name = email.split('@')[0];
+                    await updateProfile(userCredential.user, { displayName: name });
+                    showToast('註冊成功並已登入', 'success');
+                } else {
+                    await signInWithEmailAndPassword(auth, email, password);
+                    showToast('登入成功', 'success');
+                }
+                closeAuthModal();
+            } catch (error) {
+                console.error(error);
+                let msg = '發生錯誤';
+                if (error.code === 'auth/email-already-in-use') msg = '此信箱已註冊';
+                else if (error.code === 'auth/weak-password') msg = '密碼過度簡單 (需至少6碼)';
+                else if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') msg = '帳號或密碼錯誤';
+                showToast(msg, 'error');
+            } finally {
+                btnAuthSubmit.disabled = false;
+                btnAuthSubmit.innerText = currentAuthMode === 'login' ? '登入' : '註冊';
+            }
+        });
+
+        document.getElementById('btn-login-main').addEventListener('click', () => openAuthModal('login'));
+        document.getElementById('btn-login-header').addEventListener('click', () => openAuthModal('login'));
+        document.getElementById('btn-auth-google').addEventListener('click', handleGoogleLogin);
+        
+        document.getElementById('btn-logout').addEventListener('click', async () => {
+            if(!auth) return;
+            await signOut(auth);
+            showView('login');
+        });
+
+        // --- Dashboard Logic ---
+        const loadProjects = async () => {
+            if (!currentUser) return;
+            showView('dashboard');
+            const listEl = document.getElementById('project-list');
+            const emptyEl = document.getElementById('empty-state');
+            
+            listEl.innerHTML = '';
+            
+            if (isGuest) {
+                emptyEl.classList.remove('hide');
+                return;
+            }
+
+            try {
+                const projectsRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'projects');
+                const querySnapshot = await getDocs(projectsRef);
+                
+                let projectsData = [];
+                querySnapshot.forEach((doc) => {
+                    projectsData.push({ id: doc.id, ...doc.data() });
+                });
+                
+                projectsData.sort((a, b) => {
+                    const timeA = a.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0;
+                    const timeB = b.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0;
+                    return timeB - timeA;
+                });
+
+                if (projectsData.length === 0) {
+                    emptyEl.classList.remove('hide');
+                } else {
+                    emptyEl.classList.add('hide');
+                    projectsData.forEach(p => {
+                        const dateStr = p.updatedAt?.toDate ? p.updatedAt.toDate().toLocaleDateString() : '剛剛';
+                        const card = document.createElement('div');
+                        card.className = "bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between h-48 group";
+                        card.innerHTML = `
+                            <div>
+                                <div class="text-xs font-bold text-indigo-600 bg-indigo-50 inline-block px-2 py-1 rounded mb-3">${p.projectType || '專案'}</div>
+                                <h3 class="font-bold text-lg text-dark mb-2 group-hover:text-primary transition-colors">${p.projectName || '未命名專案'}</h3>
+                                <p class="text-sm text-slate-500 line-clamp-2">${p.metadata?.target || '無描述'}</p>
+                            </div>
+                            <div class="flex justify-between items-center pt-4 border-t border-slate-100 mt-4 text-xs text-slate-400">
+                                <span><i class="fa-regular fa-clock"></i> 更新於 ${dateStr}</span>
+                                <button class="text-primary hover:text-indigo-800 font-medium">編輯 <i class="fa-solid fa-arrow-right"></i></button>
+                            </div>
+                        `;
+                        card.addEventListener('click', () => openProject(p));
+                        listEl.appendChild(card);
+                    });
+                }
+            } catch (e) {
+                console.error("Load projects error:", e);
+                showToast("載入專案失敗", "error");
+            }
+        };
+
+        document.getElementById('btn-new-project').addEventListener('click', () => {
+            document.getElementById('wizard-form').reset();
+            showView('wizard');
+        });
+        document.getElementById('btn-back-to-dash').addEventListener('click', () => {
+            loadProjects();
+        });
+
+        // --- Gemini AI Generation Logic ---
+        const extractSectionContent = (text, sectionId) => {
+            const regex = new RegExp(`<section\\s+id="${sectionId}">([\\s\\S]*?)</section>`, 'i');
+            const match = text.match(regex);
+            if (match && match[1]) {
+                return match[1].trim();
+            }
+            const secObj = SECTION_SCHEMA.find(s => s.id === sectionId);
+            if (secObj) {
+                const fallbackRegex = new RegExp(`## ${secObj.title.substring(0, 2)}.*\\n([\\s\\S]*?)(?=## \\d\\d|$)`, 'i');
+                const fbMatch = text.match(fallbackRegex);
+                if(fbMatch && fbMatch[1]) return `## ${secObj.title}\n` + fbMatch[1].trim();
+            }
+            return `## ${SECTION_SCHEMA.find(s=>s.id===sectionId)?.title}\n\nAI 生成失敗，請手動填寫。`;
+        };
+
+        const generateChunk = async (chunkNum, metadata) => {
+            const sectionsToGen = SECTION_SCHEMA.filter(s => s.chunk === chunkNum);
+            const sectionListText = sectionsToGen.map(s => `- ${s.title} (id: ${s.id})`).join('\n');
+            
+            let extraInstructions = "";
+            const mermaidSyntaxRules = `
+**CRITICAL MERMAID SYNTAX RULES (MUST FOLLOW STRICTLY OR SYSTEM WILL CRASH):**
+1. For \`graph\` diagrams (WBS, CPM):
+   - ALWAYS use simple alphanumeric IDs for nodes (e.g., n1, n2, A, B).
+   - Put node display text in brackets with double quotes: \`n1["Your Text Here"]\`.
+   - CORRECT: \`n1["Project WBS"] --> n2["Phase 1"]\`
+   - WRONG: \`"Project WBS" --> "Phase 1"\`
+   - NEVER use newlines inside node text. Use \`<br>\` for line breaks.
+   - DO NOT use markdown (like **bold**) inside node text.
+2. For \`mindmap\` diagrams (Ishikawa):
+   - EVERY single node MUST be on its own isolated NEW LINE. 
+   - NEVER put multiple nodes (like "Node A" "Node B") on the same line.
+   - Indentation (spaces) determines hierarchy.
+   - Use plain text. DO NOT use shape wrappers like \`(( ))\` or \`[ ]\`.
+   - CORRECT Example:
+\`\`\`mermaid
+mindmap
+  Root Problem
+    Manpower
+      Lack of training
+    Machine
+      Hardware failure
+\`\`\`
+3. For \`gantt\` diagrams:
+   - Dates MUST be in YYYY-MM-DD format.`;
+
+            if (chunkNum === 2) {
+                extraInstructions = `\n**CRITICAL INSTRUCTION for WBS, Schedule, and RACI:** 
+1. For section 10 (WBS): You MUST provide BOTH:
+   - A compact, balanced vertical Mermaid \`graph TD\` chart. Avoid extreme horizontal widening; group child items into balanced sub-branches so the layout approaches a standard rectangular/square aspect ratio instead of a long horizontal strip.
+   - Immediately below the chart, a clear **Text Tree Hierarchy (樹狀文字結構表)** using Unicode tree branches (e.g. ├─ 1.1 需求分析 / └─ 1.1.1 訪談紀錄) or nested markdown tables, providing crystal-clear text and line indicators for printed Word documents.
+2. For section 15 (Project Schedule), you MUST output a valid Mermaid.js \`gantt\` chart that strictly corresponds to the project timeline (${metadata.metadata.timeline}). 
+3. For section 16 (RACI), use a standard markdown table.` + mermaidSyntaxRules;
+            } else if (chunkNum === 3) {
+                extraInstructions = `\n**CRITICAL INSTRUCTION for Ishikawa and CPM:** For section 17 (Ishikawa) and section 18 (CPM), you MUST output valid Mermaid.js code blocks. For Ishikawa, you MUST use \`mindmap\`. For CPM, use \`graph LR\` or \`graph TD\`.` + mermaidSyntaxRules;
+            } else if (chunkNum === 1) {
+                extraInstructions = `\n**CRITICAL INSTRUCTION for SWOT and BMC:** For section 04 (SWOT), you MUST generate a markdown table for Strengths, Weaknesses, Opportunities, and Threats. For section 05 (Business Model Canvas), you MUST generate a standard markdown table to represent the 9 building blocks based on the provided Target Audience, Revenue Model, and Channels.`;
+            }
+
+            const prompt = `You are a Senior Project Manager with PMP certification. Based on the provided project parameters, generate highly professional, detailed content for the following specific sections of the PMBOK Project Document.
+
+Project Name: ${metadata.projectName}
+Project Type: ${metadata.projectType}
+Core Goal: ${metadata.metadata.target}
+Timeline: ${metadata.metadata.timeline}
+Budget: ${metadata.metadata.budget}
+Stakeholders: ${metadata.metadata.stakeholders}
+Target Audience (BMC): ${metadata.metadata.bmc_ta}
+Revenue Model (BMC): ${metadata.metadata.bmc_revenue}
+Channels (BMC): ${metadata.metadata.bmc_channels}
+
+**Target Sections to Generate:**
+${sectionListText}
+
+${extraInstructions}
+
+**OUTPUT FORMAT REQUIREMENT:**
+You must wrap the content of EACH section exactly within custom XML tags using the section's ID. Do NOT include markdown code blocks around the whole response.
+Example output format:
+<section id="${sectionsToGen[0].id}">
+## ${sectionsToGen[0].title}
+(Detailed markdown content here...)
+</section>
+... (repeat for all requested sections)`;
+
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.7 }
+            };
+
+            let retries = 3;
+            let delay = 1000;
+            
+            while (retries > 0) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) throw new Error(`API Error: ${response.status}`);
+                    
+                    const result = await response.json();
+                    const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    
+                    if (!text) throw new Error("Empty response from AI");
+                    
+                    const chunkData = {};
+                    sectionsToGen.forEach(sec => {
+                        chunkData[sec.id] = extractSectionContent(text, sec.id);
+                    });
+                    return chunkData;
+
+                } catch (error) {
+                    retries--;
+                    console.warn(`Chunk ${chunkNum} failed. Retries left: ${retries}. Error:`, error);
+                    if (retries === 0) throw error;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        };
+
+        // --- AI Inline Editing Logic ---
+        const callGeminiSingle = async (prompt) => {
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.7 }
+            };
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+            const result = await response.json();
+            return result.candidates?.[0]?.content?.parts?.[0]?.text;
+        };
+
+        const handleAIAction = async (action) => {
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            if(!apiKey) {
+                showToast("請先在右上角輸入 Gemini API Key", "error");
+                return;
+            }
+
+            const editor = document.getElementById('md-editor');
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            const selectedText = editor.value.substring(start, end);
+            const isFullText = selectedText.length === 0;
+            const textToProcess = isFullText ? editor.value : selectedText;
+            
+            if (!textToProcess || !textToProcess.trim()) {
+                showToast("編輯區沒有內容可供 AI 處理", "error");
+                return;
+            }
+
+            const secTitle = SECTION_SCHEMA.find(s => s.id === activeSectionId)?.title || '此章節';
+            document.getElementById('editor-ai-loading').classList.remove('hide');
+
+            try {
+                let prompt = `You are a PMP certified Senior Project Manager. Project Name: ${currentProject.projectName}. Current Document Section: ${secTitle}.\n\n`;
+                
+                if (action === 'rewrite') {
+                    prompt += `Please rewrite the following text to make it more professional, clearer, and strictly aligned with standard PMBOK practices. \nOutput ONLY the rewritten text without conversational filler. Maintain the Traditional Chinese (zh-TW) language and Markdown formatting.\n\nText to rewrite:\n${textToProcess}`;
+                } else if (action === 'expand') {
+                    prompt += `Please expand the following text. Add relevant professional details, practical assumptions, or standard PMBOK considerations to make it more comprehensive and robust. \nOutput ONLY the expanded text without conversational filler. Maintain the Traditional Chinese (zh-TW) language and Markdown formatting.\n\nText to expand:\n${textToProcess}`;
+                } else if (action === 'review') {
+                    prompt += `Please critically review the following text for this project section. \nProvide a concise overall critique and exactly 3 actionable bullet points for improvement from a Senior PM's perspective. \nOutput the review in Traditional Chinese (zh-TW) using Markdown. DO NOT rewrite the original text, only provide the review comments.\n\nText to review:\n${textToProcess}`;
+                }
+
+                const aiResponse = await callGeminiSingle(prompt);
+
+                if (!aiResponse) throw new Error("Empty response from AI");
+
+                if (action === 'review') {
+                    const reviewBlock = `\n\n> **🤖 AI 專業審查建議：**\n> \n> ${aiResponse.trim().replace(/\n/g, '\n> ')}\n`;
+                    editor.value = editor.value + reviewBlock;
+                } else {
+                    if (isFullText) {
+                        editor.value = aiResponse.trim();
+                    } else {
+                        editor.value = editor.value.substring(0, start) + aiResponse.trim() + editor.value.substring(end);
+                    }
+                }
+
+                currentProject.sections[activeSectionId] = editor.value;
+                isDirty = true;
+                updateSaveStatusUI();
+                renderPreview(editor.value);
+                showToast("AI 處理完成", "success");
+
+            } catch (err) {
+                console.error("AI Editing Action error:", err);
+                showToast("AI 處理失敗，請重試", "error");
+            } finally {
+                document.getElementById('editor-ai-loading').classList.add('hide');
+                editor.focus();
+            }
+        };
+
+        document.getElementById('btn-ai-rewrite').addEventListener('click', () => handleAIAction('rewrite'));
+        document.getElementById('btn-ai-expand').addEventListener('click', () => handleAIAction('expand'));
+        document.getElementById('btn-ai-review').addEventListener('click', () => handleAIAction('review'));
+
+        document.getElementById('wizard-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const apiKey = document.getElementById('api-key-input').value.trim();
+            if(!apiKey) {
+                showToast("請先在右上角輸入 Gemini API Key", "error");
+                return;
+            }
+            
+            const budgetAmt = document.getElementById('wiz-budget').value;
+            const budgetCur = document.getElementById('wiz-budget-currency').value;
+            const finalBudget = budgetAmt ? `${budgetCur} ${budgetAmt}` : '未定';
+            
+            const metadata = {
+                projectName: document.getElementById('wiz-name').value,
+                projectType: document.getElementById('wiz-type').value,
+                metadata: {
+                    target: document.getElementById('wiz-goal').value,
+                    timeline: document.getElementById('wiz-timeline').value || '未定',
+                    budget: finalBudget,
+                    stakeholders: document.getElementById('wiz-stakeholders').value || '未定',
+                    bmc_ta: document.getElementById('wiz-bmc-ta').value || '未定',
+                    bmc_revenue: document.getElementById('wiz-bmc-revenue').value || '未定',
+                    bmc_channels: document.getElementById('wiz-bmc-channels').value || '未定'
+                },
+                sections: {}
+            };
+
+            currentProject = {
+                id: 'proj_' + Date.now(),
+                ...metadata,
+                createdAt: new Date(),
+                updatedAt: new Date()
+            };
+
+            showView('loading');
+            document.getElementById('loading-logs').innerHTML = '';
+            updateProgress(5);
+            
+            try {
+                logStatus("階段 1/3：生成專案緣起與範疇定義...");
+                updateProgress(15);
+                const res1 = await generateChunk(1, currentProject);
+                Object.assign(currentProject.sections, res1);
+                updateProgress(35);
+                
+                logStatus("階段 2/3：建構 WBS 工作分解與資源規劃...");
+                updateProgress(45);
+                const res2 = await generateChunk(2, currentProject);
+                Object.assign(currentProject.sections, res2);
+                updateProgress(65);
+                
+                logStatus("階段 3/3：評估風險與敏捷管理策略...");
+                updateProgress(75);
+                const res3 = await generateChunk(3, currentProject);
+                Object.assign(currentProject.sections, res3);
+                updateProgress(95);
+
+                logStatus("彙整報告中...");
+                
+                if (!isGuest && currentUser) {
+                    await saveToFirestore();
+                }
+                
+                updateProgress(100);
+                setTimeout(() => {
+                    openProject(currentProject);
+                }, 500);
+
+            } catch (error) {
+                console.error("Generation flow failed:", error);
+                logStatus(`錯誤: ${error.message}`);
+                showToast("AI 生成過程中發生錯誤，請稍後再試", "error");
+                setTimeout(() => {
+                    if (Object.keys(currentProject.sections).length > 0) {
+                        openProject(currentProject);
+                    } else {
+                        showView('wizard');
+                    }
+                }, 2000);
+            }
+        });
+
+        // --- Editor Logic ---
+        const openProject = (projectObj) => {
+            currentProject = projectObj;
+            document.getElementById('editor-project-title').innerText = currentProject.projectName;
+            isDirty = false;
+            updateSaveStatusUI();
+            
+            buildSidebarNav();
+            showView('editor');
+            
+            selectSection(SECTION_SCHEMA[0].id);
+        };
+
+        const buildSidebarNav = () => {
+            const nav = document.getElementById('editor-nav');
+            nav.innerHTML = '';
+            
+            SECTION_SCHEMA.forEach(sec => {
+                const a = document.createElement('a');
+                a.href = '#';
+                a.className = `nav-item block px-3 py-2 rounded text-sm text-slate-600 hover:bg-slate-100 transition-colors flex items-center gap-2 border-r-2 border-transparent`;
+                a.dataset.id = sec.id;
+                
+                const hasContent = currentProject.sections[sec.id] && currentProject.sections[sec.id].trim() !== '';
+                const statusDot = hasContent ? '<div class="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-auto" title="已生成"></div>' : '<div class="w-1.5 h-1.5 rounded-full bg-slate-300 ml-auto" title="無內容"></div>';
+
+                a.innerHTML = `<i class="fa-solid ${sec.icon} w-4 text-center opacity-70"></i> <span class="truncate">${sec.title.substring(3)}</span> ${statusDot}`;
+                
+                a.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    selectSection(sec.id);
+                });
+                nav.appendChild(a);
+            });
+        };
+
+        const selectSection = (secId) => {
+            activeSectionId = secId;
+            
+            document.querySelectorAll('.nav-item').forEach(el => {
+                el.classList.remove('active');
+                if (el.dataset.id === secId) el.classList.add('active');
+            });
+            
+            const mdContent = currentProject.sections[secId] || `## ${SECTION_SCHEMA.find(s=>s.id===secId).title}\n\n`;
+            const editorEl = document.getElementById('md-editor');
+            editorEl.value = mdContent;
+            
+            renderPreview(mdContent);
+        };
+
+        marked.setOptions({
+            breaks: true,
+            gfm: true
+        });
+
+        const renderPreview = async (mdText) => {
+            const previewEl = document.getElementById('md-preview');
+            let rawHtml = marked.parse(mdText);
+            
+            previewEl.innerHTML = rawHtml;
+            
+            const mermaidCodeBlocks = previewEl.querySelectorAll('code.language-mermaid');
+            
+            if (mermaidCodeBlocks.length > 0) {
+                for (let i = 0; i < mermaidCodeBlocks.length; i++) {
+                    const block = mermaidCodeBlocks[i];
+                    let rawMermaid = block.textContent;
+                    
+                    // 自動淨化 Mindmap 語法 (解決魚骨圖因空格未加引號而崩潰的問題)
+                    if (rawMermaid.trim().startsWith('mindmap')) {
+                        const lines = rawMermaid.split('\n');
+                        for (let j = 1; j < lines.length; j++) {
+                            let line = lines[j];
+                            // 若該行有內容，且沒有使用正規引號包覆時
+                            if (line.trim().length > 0 && !line.trim().includes('["')) {
+                                const indent = line.match(/^\s*/)[0];
+                                const content = line.trim().replace(/"/g, ''); // 移除多餘引號
+                                lines[j] = `${indent}["${content}"]`; // 強制補上 [" "] 讓語法合法
+                            }
+                        }
+                        rawMermaid = lines.join('\n');
+                    }
+                    
+                    const container = document.createElement('div');
+                    container.className = 'mermaid-container';
+                    const uniqueId = `mermaid-${Date.now()}-${i}`;
+                    container.id = uniqueId;
+                    
+                    const pre = block.parentElement;
+                    pre.parentNode.replaceChild(container, pre);
+                    
+                    try {
+                        const { svg } = await mermaid.render(uniqueId + '-svg', rawMermaid);
+                        container.innerHTML = svg;
+                        const svgElement = container.querySelector('svg');
+                        if (svgElement) {
+                            svgElement.removeAttribute('height');
+                            svgElement.style.maxWidth = '100%';
+                            svgElement.style.height = 'auto';
+                            
+                            // 新增：加入點擊另開新視窗放大檢視功能
+                            svgElement.classList.add('clickable-svg');
+                            svgElement.setAttribute('title', '點擊在新視窗開啟放大檢視');
+                            svgElement.addEventListener('click', () => {
+                                const newWin = window.open('', '_blank');
+                                if(newWin) {
+                                    newWin.document.write(`
+                                        <!DOCTYPE html>
+                                        <html lang="zh-TW">
+                                        <head>
+                                            <title>圖表放大檢視</title>
+                                            <style>
+                                                body { margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: #f1f5f9; padding: 20px; font-family: sans-serif; }
+                                                .img-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 100%; max-width: 1200px; overflow-x: auto; display: flex; justify-content: center; }
+                                                svg { max-width: none; height: auto; }
+                                            </style>
+                                        </head>
+                                        <body>
+                                            <div class="img-container">
+                                                ${svgElement.outerHTML}
+                                            </div>
+                                        </body>
+                                        </html>
+                                    `);
+                                    newWin.document.close();
+                                }
+                            });
+                        }
+                    } catch (err) {
+                        console.error("Mermaid Render Error:", err);
+                        container.innerHTML = `<div class="mermaid-error">圖表語法錯誤，無法渲染：<br>${err.message.split('\n')[0]}<br><pre class="mt-2 text-xs">${rawMermaid}</pre></div>`;
+                    }
+                }
+            }
+        };
+
+        document.getElementById('md-editor').addEventListener('input', (e) => {
+            const newVal = e.target.value;
+            currentProject.sections[activeSectionId] = newVal;
+            
+            if (!isDirty) {
+                isDirty = true;
+                updateSaveStatusUI();
+            }
+            
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => {
+                renderPreview(newVal);
+            }, 500);
+        });
+
+        const updateSaveStatusUI = () => {
+            const statusEl = document.getElementById('save-status');
+            const btnSave = document.getElementById('btn-save');
+            if (isDirty) {
+                statusEl.innerHTML = '<i class="fa-solid fa-pen text-amber-500"></i> <span class="text-amber-600">未儲存</span>';
+                btnSave.disabled = false;
+                btnSave.classList.replace('bg-secondary', 'bg-amber-500');
+                btnSave.classList.replace('hover:bg-emerald-700', 'hover:bg-amber-600');
+            } else {
+                statusEl.innerHTML = '<i class="fa-solid fa-cloud-check text-emerald-500"></i> <span>已儲存</span>';
+                btnSave.disabled = true;
+                btnSave.classList.replace('bg-amber-500', 'bg-secondary');
+                btnSave.classList.replace('hover:bg-amber-600', 'hover:bg-emerald-700');
+            }
+        };
+
+        // --- Save to Firestore ---
+        const saveToFirestore = async () => {
+            if (!currentUser || isGuest) {
+                showToast("訪客模式無法儲存至雲端，請使用匯出功能", "info");
+                return;
+            }
+            
+            const btnSave = document.getElementById('btn-save');
+            const originalText = btnSave.innerHTML;
+            btnSave.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 儲存中...';
+            btnSave.disabled = true;
+
+            try {
+                const projectRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'projects', currentProject.id);
+                
+                const dataToSave = {
+                    ...currentProject,
+                    updatedAt: serverTimestamp()
+                };
+                
+                if (typeof dataToSave.createdAt === 'object' && !dataToSave.createdAt.toDate) {
+                    dataToSave.createdAt = serverTimestamp();
+                }
+
+                await setDoc(projectRef, dataToSave, { merge: true });
+                
+                isDirty = false;
+                updateSaveStatusUI();
+                showToast("儲存成功", "success");
+                
+                buildSidebarNav();
+                
+            } catch (error) {
+                console.error("Save error:", error);
+                showToast("儲存失敗，請檢查連線", "error");
+                btnSave.disabled = false;
+            } finally {
+                btnSave.innerHTML = originalText;
+            }
+        };
+
+        document.getElementById('btn-save').addEventListener('click', saveToFirestore);
+
+        window.addEventListener('beforeunload', (e) => {
+            if (isDirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
+
+        // --- Export Functions ---
+        const getFullMarkdown = () => {
+            let fullText = `# ${currentProject.projectName}\n\n`;
+            fullText += `> **專案類型**：${currentProject.projectType} | **預估時程**：${currentProject.metadata.timeline} | **預算**：${currentProject.metadata.budget}\n\n---\n\n`;
+            
+            SECTION_SCHEMA.forEach(sec => {
+                if (currentProject.sections[sec.id]) {
+                    fullText += currentProject.sections[sec.id] + '\n\n---\n\n';
+                }
+            });
+            return fullText;
+        };
+
+        document.getElementById('btn-export-md').addEventListener('click', () => {
+            const mdText = getFullMarkdown();
+            const blob = new Blob([mdText], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${currentProject.projectName}_PRD.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Markdown 下載中...", "success");
+        });
+
+        document.getElementById('btn-export-word').addEventListener('click', async () => {
+            const btn = document.getElementById('btn-export-word');
+            if (btn.disabled) return;
+            
+            showToast("正在產生 Word，請稍候...", "info");
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            btn.disabled = true;
+            
+            const container = document.getElementById('export-container');
+            
+            try {
+                const fullMd = getFullMarkdown();
+                container.innerHTML = marked.parse(fullMd);
+                
+                // 【關鍵修正 1】在轉換 Mermaid 前先移除隱藏，但利用 CSS 將其定位至螢幕外
+                // 這樣圖表才具備物理寬高，以供 Canvas 抓取
+                container.classList.remove('hide');
+                
+                // Process Mermaid charts and convert them to Base64 PNGs for Word compatibility
+                const mermaidBlocks = Array.from(container.querySelectorAll('code.language-mermaid'));
+                
+                for (let i = 0; i < mermaidBlocks.length; i++) {
+                    const block = mermaidBlocks[i];
+                    let raw = block.textContent;
+                    
+                    // 【關鍵修正 2】與預覽區同步修復空白節點的 mindmap 錯誤，防止當機
+                    if (raw.trim().startsWith('mindmap')) {
+                        const lines = raw.split('\n');
+                        for (let j = 1; j < lines.length; j++) {
+                            let line = lines[j];
+                            if (line.trim().length > 0 && !line.trim().includes('["')) {
+                                const indent = line.match(/^\s*/)[0];
+                                const content = line.trim().replace(/"/g, ''); 
+                                lines[j] = `${indent}["${content}"]`; 
+                            }
+                        }
+                        raw = lines.join('\n');
+                    }
+
+                    const chartDiv = document.createElement('div');
+                    chartDiv.className = 'mermaid-container';
+                    const id = `word-mermaid-${Date.now()}-${i}`;
+                    chartDiv.id = id;
+                    
+                    const pre = block.parentElement;
+                    pre.parentNode.replaceChild(chartDiv, pre);
+                    
+                    try {
+                        const { svg } = await mermaid.render(id + '-svg', raw);
+                        chartDiv.innerHTML = svg;
+                        
+                        const renderedSvg = chartDiv.querySelector('svg');
+                        if (renderedSvg) {
+                            
+                            // 【關鍵修正 3】強制補上 SVG Namespace，否則轉換圖片時必報錯
+                            if (!renderedSvg.getAttribute('xmlns')) {
+                                renderedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                            }
+                            
+                            // 獲取並寫入真實寬高，給 Canvas 參考
+                            const rect = renderedSvg.getBoundingClientRect();
+                            const baseWidth = rect.width || 800;
+                            const baseHeight = rect.height || 600;
+                            
+                            if (!renderedSvg.getAttribute('width')) {
+                                renderedSvg.setAttribute('width', baseWidth);
+                            }
+                            if (!renderedSvg.getAttribute('height')) {
+                                renderedSvg.setAttribute('height', baseHeight);
+                            }
+
+                            // Convert SVG to High-DPI Canvas (3x Scale) to PNG
+                            const canvas = document.createElement('canvas');
+                            const ctx = canvas.getContext('2d');
+                            let data = (new XMLSerializer()).serializeToString(renderedSvg);
+                            
+                            // 移除可能導致 Tainted Canvas 的外部資源 (如外部 CSS @import)
+                            data = data.replace(/@import\s+url\([^)]+\);?/gi, '');
+                            
+                            const DOMURL = window.URL || window.webkitURL || window;
+                            const img = new Image();
+                            const svgBlob = new Blob([data], {type: 'image/svg+xml;charset=utf-8'});
+                            const url = DOMURL.createObjectURL(svgBlob);
+                            
+                            await new Promise((resolve) => {
+                                img.onload = function () {
+                                    try {
+                                        // Calculate dimensions with 3x scale for crystal-clear resolution in Word
+                                        const scale = 3;
+                                        const width = img.width || baseWidth;
+                                        const height = img.height || baseHeight;
+                                        
+                                        canvas.width = width * scale;
+                                        canvas.height = height * scale;
+                                        
+                                        ctx.fillStyle = 'white';
+                                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                                        ctx.imageSmoothingEnabled = true;
+                                        ctx.imageSmoothingQuality = 'high';
+                                        
+                                        // Draw image at 3x high-resolution
+                                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                                        
+                                        const pngData = canvas.toDataURL('image/png', 1.0);
+                                        chartDiv.innerHTML = `<div style="text-align: center; margin: 15px 0;"><img src="${pngData}" style="max-width: 100%; width: auto; max-height: 550px; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px; background: #ffffff;" alt="Mermaid Chart"></div>`;
+                                    } catch (err) {
+                                        console.warn("Canvas 轉換 PNG 失敗 (可能是 Tainted Canvas):", err);
+                                        // 失敗時退回使用原始 SVG (Word 2016+ 支援直接渲染 SVG)
+                                        chartDiv.innerHTML = renderedSvg.outerHTML;
+                                    } finally {
+                                        DOMURL.revokeObjectURL(url);
+                                        resolve();
+                                    }
+                                };
+                                
+                                img.onerror = function (e) {
+                                    console.warn("SVG 轉圖失敗", e);
+                                    DOMURL.revokeObjectURL(url);
+                                    chartDiv.innerHTML = `<div class="mermaid-error">[圖表轉換圖片失敗，請嘗試直接匯出 Markdown]</div>`;
+                                    resolve();
+                                };
+                                
+                                img.src = url;
+                            });
+                        }
+                    } catch(e) {
+                        console.error("Word Mermaid Render Error:", e);
+                        chartDiv.innerHTML = `<div class="mermaid-error">[圖表渲染失敗: ${e.message.split('\n')[0]}]</div>`;
+                    }
+                }
+
+                const htmlContent = `
+                    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                    <head>
+                        <meta charset='utf-8'>
+                        <title>${currentProject.projectName} PRD</title>
+                        <style>
+                            body { font-family: 'Microsoft JhengHei', sans-serif; line-height: 1.6; color: #333; }
+                            h1 { font-size: 22pt; border-bottom: 1px solid #ccc; padding-bottom: 6pt; page-break-before: always; }
+                            h1:first-child { page-break-before: avoid; }
+                            h2 { font-size: 16pt; margin-top: 12pt; color: #1e293b; }
+                            h3 { font-size: 14pt; margin-top: 10pt; color: #334155; }
+                            table { border-collapse: collapse; width: 100%; margin-bottom: 12pt; }
+                            th, td { border: 1px solid #a0aeb0; padding: 6pt; text-align: left; }
+                            th { background-color: #f1f5f9; font-weight: bold; }
+                            pre { background-color: #f8fafc; padding: 10pt; border: 1px solid #e2e8f0; font-family: 'Courier New', Consolas, monospace; font-size: 10pt; white-space: pre-wrap; word-break: break-all; }
+                            code { font-family: monospace; }
+                            ul, ol { margin-top: 4pt; margin-bottom: 8pt; padding-left: 20pt; }
+                            li { margin-bottom: 3pt; }
+                            .mermaid-container { text-align: center; margin: 15pt 0; }
+                            blockquote { border-left: 4px solid #cbd5e1; padding-left: 10pt; color: #64748b; }
+                        </style>
+                    </head>
+                    <body>
+                        ${container.innerHTML}
+                    </body>
+                    </html>
+                `;
+                
+                const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${currentProject.projectName}_PRD.doc`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                
+                showToast("Word 匯出成功", "success");
+                
+            } catch (err) {
+                console.error("Word Export error:", err);
+                showToast("Word 匯出失敗，可能含有不支援的圖形", "error");
+            } finally {
+                // 復原隱藏設定與按鈕狀態
+                container.classList.add('hide');
+                container.innerHTML = '';
+                btn.innerHTML = '<i class="fa-solid fa-file-word text-blue-600 text-lg"></i>';
+                btn.disabled = false;
+            }
+        });
+
+        // Initialize App
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                document.getElementById('api-key-input').value = savedKey;
+            }
+            document.getElementById('api-key-input').addEventListener('input', (e) => {
+                localStorage.setItem('gemini_api_key', e.target.value.trim());
+            });
+            initFirebase();
+        });
+
+    </script>
+</body>
+</html>
